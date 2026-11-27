@@ -1,0 +1,10 @@
+{
+  "name": "wetteralarm-wolken-fetcher",
+  "private": true,
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "start": "node --use-system-ca src/main.js",
+    "test": "node test/test_grid.js"
+  },
+  "dependencies": { "sharp": "0.35.5" }
+}

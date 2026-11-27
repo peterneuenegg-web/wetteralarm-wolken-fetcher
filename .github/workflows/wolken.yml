@@ -1,0 +1,76 @@
+name: wolken
+
+# Holt neue ICON-CH1/CH2-Läufe (Bewölkung), rechnet Kartenbilder und
+# Stationswerte und übergibt sie an Wolkenkarte und Wolkenabgleich.
+# Der Lauf prüft zuerst den Stand der Backends und lädt nur neue Läufe;
+# ein stündlicher Start ohne neuen Lauf dauert deshalb unter einer Minute.
+#
+# Zeitplan beschickt nur STAGE. Prod läuft per workflow_dispatch mit
+# target=production, bis Stage verifiziert ist — dann hier umstellen.
+
+on:
+  schedule:
+    - cron: "35 * * * *"   # stündlich; CH1-Läufe sind ~2 h nach Laufzeit komplett
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Zielumgebung"
+        type: choice
+        default: stage
+        options: [stage, production]
+      force:
+        description: "Auch bereits übergebene Läufe neu senden"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Nur rechnen, nichts senden"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wolken-${{ inputs.target || 'stage' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    # Fest statt ubuntu-latest: das Label wechselt die Distribution ohne Vorwarnung
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      # Actions auf vollen Commit-SHA gepinnt (Tag-Reuse-Risiko)
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      - name: Node einrichten
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Abhängigkeiten
+        run: npm ci
+
+      # Gitterkonstanten (34 + 8 MB) zwischen den Läufen behalten
+      - name: Cache Gitterkonstanten
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: cache
+          key: icon-constants-v1
+
+      - name: Wolken
+        env:
+          MAP_INGEST_URL: ${{ inputs.target == 'production' && secrets.MAP_INGEST_URL_PROD || secrets.MAP_INGEST_URL_STAGE }}
+          MAP_INGEST_TOKEN: ${{ inputs.target == 'production' && secrets.MAP_INGEST_TOKEN_PROD || secrets.MAP_INGEST_TOKEN_STAGE }}
+          ABGLEICH_INGEST_URL: ${{ inputs.target == 'production' && secrets.ABGLEICH_INGEST_URL_PROD || secrets.ABGLEICH_INGEST_URL_STAGE }}
+          ABGLEICH_INGEST_TOKEN: ${{ inputs.target == 'production' && secrets.ABGLEICH_INGEST_TOKEN_PROD || secrets.ABGLEICH_INGEST_TOKEN_STAGE }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node src/main.js
+
+      # Georeferenzierung und Kodierung prüfen (braucht die Gitterkonstanten aus dem Lauf)
+      - name: Tests
+        run: |
+          if ls cache/*-constants-*.grib2 >/dev/null 2>&1; then node test/test_grid.js; else echo "keine Konstanten, übersprungen"; fi
