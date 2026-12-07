@@ -7,7 +7,7 @@ Externer Worker für die Bewölkung aus MeteoSchweiz **ICON-CH1** und **ICON-CH2
 | Wolkenkarte | WebP-Bilder je Stunde + Metadaten | `Wolkenkarte/` (Backend auf `tool.wetteralarm.ch/wolkenkarte/<env>/`) |
 | Wolkenabgleich | Bewölkung an den Vergleichsstationen je Vorlaufstunde | `Wolkenabgleich/` (`tool.wetteralarm.ch/wolkenabgleich/<env>/`) |
 
-**Stand (2026-11-27):** lokal getestet, Repo noch nicht auf GitHub, noch nie in Actions gelaufen.
+**Stand (2026-12-07):** läuft auf GitHub, beliefert den Wolkenabgleich (Stage). Wolkenkarte-Backend noch nicht deployed.
 
 ## Warum ein eigenes Repo
 
@@ -16,7 +16,8 @@ Infomaniak Shared Hosting kann kein GRIB2 verarbeiten (kein eccodes, `exec()` ge
 ## Ablauf
 
 ```
-stündlich (:35 UTC)
+stündlich, gestartet vom Infomaniak-Cron des Wolkenabgleichs (cron-runner.php?job=trigger, workflow_dispatch target=stage)
+Rückfallebene: GitHub-schedule alle 6 h (:35 UTC), weil schedule best-effort ist (beobachtet: alle 6–8 h)
   1. Stationsliste beim Wolkenabgleich holen          GET  …/api/icon-ingest.php?action=stations
   2. Stand beider Backends lesen                      GET  …?action=status
   3. je Modell neuesten vollständigen Lauf in STAC suchen
@@ -43,7 +44,7 @@ src/image.js    WebP (sharp)
 src/http.js     HTTPS mit Host-Allowlist, ohne Redirects
 src/config.js   Stellschrauben
 test/test_grid.js  Georeferenzierung, Gewichtung, WebP (braucht cache/)
-.github/workflows/wolken.yml     stündlicher Lauf
+.github/workflows/wolken.yml     Lauf (dispatch stündlich vom Infomaniak-Cron, schedule alle 6 h)
 .github/workflows/keepalive.yml  hält den Zeitplan aktiv
 ```
 

@@ -10,7 +10,10 @@ name: wolken
 
 on:
   schedule:
-    - cron: "35 * * * *"   # stündlich; CH1-Läufe sind ~2 h nach Laufzeit komplett
+    # Nur Rückfallebene: GitHub-schedule ist best-effort (beobachtet alle 6–8 h).
+    # Regulär startet der Infomaniak-Cron des Wolkenabgleichs stündlich per
+    # workflow_dispatch (cron-runner.php?job=trigger).
+    - cron: "35 */6 * * *"
   workflow_dispatch:
     inputs:
       target:
